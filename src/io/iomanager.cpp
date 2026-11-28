@@ -172,6 +172,9 @@ IOManager::~IOManager() {
 	this->loop_interrupter->send();
 	this->iothread->join();
 	this->loop_interrupter->stop();
+	if (this->show_loading_thread && this->show_loading_thread->joinable()) {
+		this->show_loading_thread->join();
+	}
 	::spdlog::debug("Stopped IO manager");
 }
 

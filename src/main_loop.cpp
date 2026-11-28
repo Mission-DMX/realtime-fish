@@ -154,8 +154,8 @@ void construct_managers() {
 
 // only for testing purposes (and used in main_loop(), but only there!)
 void destruct_managers() {
-    event_storage = nullptr;
     manager = nullptr;
+    event_storage = nullptr;
 }
 
 std::shared_ptr<dmxfish::events::event_storage> get_event_storage_instance() {
