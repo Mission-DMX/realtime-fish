@@ -93,7 +93,7 @@ namespace dmxfish::events {
             notify_guis_about_event(lasting_ev.second);
         }
 
-        std::sort(new_read_storage.begin(), new_read_storage.end(),
+        std::stable_sort(new_read_storage.begin(), new_read_storage.end(),
                   [](const event& lhs, const event& rhs) noexcept {
             const auto& l = lhs.get_event_sender().decoded_representation;
             const auto& r = rhs.get_event_sender().decoded_representation;
