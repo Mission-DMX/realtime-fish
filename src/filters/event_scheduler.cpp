@@ -37,39 +37,57 @@ namespace dmxfish {
                 throw filter_config_exception("Configuration does not contain event_data.", filter_type::filter_event_scheduler, own_id);
             }
             this->event_templates.clear();
-            for (auto event_template_str : utils::split(configuration.at("event_data"), ';')) {
-                auto event_template_parts = utils::split(event_template_str, ',');
-                const auto sender_id = std::stol(event_template_parts.front());
-                event_template_parts.pop_front();
-                const auto sender_function = std::stol(event_template_parts.front());
-                event_template_parts.pop_front();
-                const dmxfish::events::event_type evtype{std::stoi(event_template_parts.front())};
-                event_template_parts.pop_front();
-                event_template templ;
-                for (auto i = 0; i < templ.arguments.size() && !event_template_parts.empty(); i++) {
-                    const auto& part = event_template_parts.front();
-                    if (part.length() < 1) {
+            try {
+                for (auto event_template_str : utils::split(configuration.at("event_data"), ';')) {
+                    if (event_template_str.empty()) {
                         continue;
                     }
-                    templ.arguments[i] = (uint8_t) std::stoi(part);
+                    auto event_template_parts = utils::split(event_template_str, ',');
+                    if (event_template_parts.size() < 3) [[unlikely]] {
+                        throw filter_config_exception(
+                                std::string("Malformed event_data entry '") + event_template_str + "'.",
+                                filter_type::filter_event_scheduler, own_id);
+                    }
+                    const auto sender_id = std::stol(event_template_parts.front());
                     event_template_parts.pop_front();
+                    const auto sender_function = std::stol(event_template_parts.front());
+                    event_template_parts.pop_front();
+                    const dmxfish::events::event_type evtype{std::stoi(event_template_parts.front())};
+                    event_template_parts.pop_front();
+                    event_template templ;
+                    for (auto i = 0; i < templ.arguments.size() && !event_template_parts.empty(); i++) {
+                        const auto& part = event_template_parts.front();
+                        if (part.length() < 1) {
+                            continue;
+                        }
+                        templ.arguments[i] = (uint8_t) std::stoi(part);
+                        event_template_parts.pop_front();
+                    }
+                    templ.type = evtype;
+                    templ.sender = {sender_id, sender_function};
+                    this->event_templates.emplace_back(templ);
                 }
-                templ.type = evtype;
-                templ.sender = {sender_id, sender_function};
-                this->event_templates.emplace_back(templ);
-            }
-            this->receive_update_from_gui("length", initial_parameters.at("length"));
-            for (auto entry : this->sequence_steps) {
-                entry = false;
-            }
-            if (initial_parameters.contains("update_triggers")) {
-                this->receive_update_from_gui("update_triggers", initial_parameters.at("update_triggers"));
-            }
-            if (initial_parameters.contains("step")) {
-                this->receive_update_from_gui("step", initial_parameters.at("step"));
-            }
-            if (initial_parameters.contains("synchronization_target")) {
-                this->receive_update_from_gui("synchronization_target", initial_parameters.at("synchronization_target"));
+                this->receive_update_from_gui("length", initial_parameters.at("length"));
+                for (auto entry : this->sequence_steps) {
+                    entry = false;
+                }
+                if (initial_parameters.contains("update_triggers")) {
+                    this->receive_update_from_gui("update_triggers", initial_parameters.at("update_triggers"));
+                }
+                if (initial_parameters.contains("step")) {
+                    this->receive_update_from_gui("step", initial_parameters.at("step"));
+                }
+                if (initial_parameters.contains("synchronization_target")) {
+                    this->receive_update_from_gui("synchronization_target", initial_parameters.at("synchronization_target"));
+                }
+            } catch (const std::invalid_argument& e) {
+                throw filter_config_exception(
+                        std::string("Failed to parse event scheduler configuration: non-numeric value (") + e.what() + ").",
+                        filter_type::filter_event_scheduler, own_id);
+            } catch (const std::out_of_range& e) {
+                throw filter_config_exception(
+                        std::string("Failed to parse event scheduler configuration: value out of range (") + e.what() + ").",
+                        filter_type::filter_event_scheduler, own_id);
             }
         }
 
