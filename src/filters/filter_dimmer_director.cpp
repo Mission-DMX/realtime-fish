@@ -170,7 +170,6 @@ namespace dmxfish::filters {
             g.group_offsets.assign(g.n_off_group, nullptr);
             g.trigger_tick.assign(cells, 0);
             g.triggered_running.assign(cells, 0);
-            g.value_window_pos.assign(cells, 0);
 
             this->group_index_by_name[g.name] = this->groups.size();
             this->groups.push_back(std::move(g));
@@ -333,8 +332,7 @@ namespace dmxfish::filters {
         }
         for (auto& g : this->groups) {
             g.max_window = global_max_window;
-            const size_t cells = g.outputs.size();
-            g.value_window.assign(cells * g.max_window, 0.0f);
+            g.value_window.assign(g.max_window, 0.0);
         }
     }
 
@@ -454,23 +452,24 @@ namespace dmxfish::filters {
             return;
         }
 
-        // TRIGGER mode: per-cell state driven by input delta over the window.
+        // TRIGGER mode: ring-buffer bookkeeping is per-group (f0 and head advance in lockstep
+        // across all cells). Only triggered_running and trigger_tick actually diverge per cell,
+        // because cell-local phase_shift moves the end-of-curve detection off-cycle.
         const uint32_t window = ec.window_size;
         const double threshold = ec.threshold;
         const uint32_t max_window = g.max_window;
+        const uint32_t head = g.value_window_pos;
+        const uint32_t oldest = (head + max_window - window) % max_window;
+        const double old_value = g.value_window[oldest];
+        const double delta = std::abs(f0 - old_value);
+
+        g.value_window[head] = f0;
+        g.value_window_pos = (head + 1) % max_window;
+
         for (int32_t z = 0; z < Z; z++) {
             for (int32_t y = 0; y < Y; y++) {
                 for (int32_t x = 0; x < X; x++) {
                     const size_t cell = static_cast<size_t>(x) + static_cast<size_t>(y) * X + static_cast<size_t>(z) * X * Y;
-                    const size_t ring_base = cell * max_window;
-                    const uint32_t head = g.value_window_pos[cell];
-                    const uint32_t oldest = (head + max_window - window) % max_window;
-                    const double old_value = g.value_window[ring_base + oldest];
-                    const double delta = std::abs(f0 - old_value);
-
-                    g.value_window[ring_base + head] = f0;
-                    g.value_window_pos[cell] = (head + 1) % max_window;
-
                     if (!g.triggered_running[cell]) {
                         if (delta > threshold) {
                             g.triggered_running[cell] = 1;
@@ -529,8 +528,8 @@ namespace dmxfish::filters {
             std::fill(g.outputs.begin(), g.outputs.end(), static_cast<uint16_t>(0));
             std::fill(g.trigger_tick.begin(), g.trigger_tick.end(), 0u);
             std::fill(g.triggered_running.begin(), g.triggered_running.end(), static_cast<uint8_t>(0));
-            std::fill(g.value_window.begin(), g.value_window.end(), 0.0f);
-            std::fill(g.value_window_pos.begin(), g.value_window_pos.end(), 0u);
+            std::fill(g.value_window.begin(), g.value_window.end(), 0.0);
+            g.value_window_pos = 0;
             g.paused = false;
             g.virtual_tick = 0;
         }

@@ -67,8 +67,12 @@ namespace dmxfish::filters {
         uint32_t max_window;
         std::vector<uint64_t> trigger_tick;
         std::vector<uint8_t> triggered_running;
+        // Ring buffer is per-group, not per-cell: f0 is reduced once per group per tick
+        // (see update_group), so every cell would otherwise store identical samples. Keeping
+        // one buffer per group drops memory from cells*max_window*8 B to max_window*8 B and
+        // lets the ring-buffer bookkeeping move out of the inner cell loop.
         std::vector<double> value_window;
-        std::vector<uint32_t> value_window_pos;
+        uint32_t value_window_pos;
 
         uint32_t n_mix_group;
         uint32_t n_off_group;
@@ -86,7 +90,7 @@ namespace dmxfish::filters {
               group_mixins(), group_offsets(), outputs(),
               active_effect_idx(0), active_dimmer_idx(0),
               max_window(1), trigger_tick(), triggered_running(),
-              value_window(), value_window_pos(),
+              value_window(), value_window_pos(0),
               n_mix_group(0), n_off_group(0),
               paused(false), virtual_tick(0) {}
     };
