@@ -638,7 +638,7 @@ namespace dmxfish::filters {
                     case PAUSE:
                         this->start_time = this->start_time + (this->current_time - this->pause_time);
                         this->last_values.time_stamp = this->last_values.time_stamp + (this->current_time - this->pause_time);
-                        if(this->current_time >= this->cues.at(this->actual_values.cue).timestamps.at(this->cues.at(this->actual_values.cue).timestamps.size() - 1) + this->start_time){ // start new cue if cue was finished
+                        if(this->current_time >= this->cues.at(this->actual_values.cue).timestamps.at(this->cues.at(this->actual_values.cue).timestamps.size() - 1) / this->time_scale + this->start_time){ // start new cue if cue was finished
                             if (this->cues.at(this->actual_values.cue).end_handling == NEXT_CUE || this->cues.at(this->actual_values.cue).end_handling == HOLD){
                                 if(this->actual_values.cue < this->cues.size()-1){
                                     this->actual_values.cue++;
@@ -686,7 +686,7 @@ namespace dmxfish::filters {
                 return true;
             }
         }
-        if (!key.compare("run_cue") && this->time_scale > 0) {
+        if (!key.compare("run_cue") && this->scale_valid) {
             uint16_t next;
             try {
                 next = (uint16_t) std::stoi(_value);
@@ -791,7 +791,9 @@ namespace dmxfish::filters {
                 break;
             }
         }
-        if (*this->time_scale_input != this->time_scale) {
+        const bool scale_changed = *this->time_scale_input != this->time_scale;
+        const bool needs_resume  = *this->time_scale_input > 0 && !this->scale_valid;
+        if (scale_changed || needs_resume) {
             if(*this->time_scale_input <= 0 && this->scale_valid){
                 spdlog::info("cue list paused cause scale factor is <=0");
                 receive_update_from_gui("run_mode", "pause");
