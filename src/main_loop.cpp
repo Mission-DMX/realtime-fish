@@ -36,6 +36,15 @@ COMPILER_RESTORE("-Wuseless-cast")
 static std::shared_ptr<dmxfish::io::IOManager> manager = nullptr;
 static std::shared_ptr<dmxfish::events::event_storage> event_storage = nullptr;
 static std::shared_ptr<runtime_state_t> run_time_state = nullptr;
+static std::string gui_socket_path = "/tmp/fish.sock";
+
+void set_gui_socket_path(const std::string& path) {
+    gui_socket_path = path;
+}
+
+const std::string& get_gui_socket_path() {
+    return gui_socket_path;
+}
 
 void setup_sigint_handler() {
     struct sigaction sigIntHandler;
