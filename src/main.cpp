@@ -14,12 +14,17 @@ int main_loop();
 // full ``main.hpp`` transitive include chain (event_storage etc.), which would
 // change static-initialisation order and breaks startup.
 void set_gui_socket_path(const std::string& path);
+void set_dmx_out_disabled(bool disabled);
 
 static void print_usage(const char* progname) {
     fprintf(stderr,
             "Usage: %s [options]\n"
             "  -s, --socket-path <path>   Unix-domain socket path for the GUI/IPC server\n"
             "                             (default: /tmp/fish.sock).\n"
+            "      --disable-dmx-out      Skip all DMX universe output and leave the ArtNet\n"
+            "                             UDP client uninitialised (port 6454 stays free).\n"
+            "                             Universe registration, filter execution and the\n"
+            "                             editor's DMX read requests continue to work.\n"
             "  -h, --help                 Show this help text and exit.\n",
             progname);
 }
@@ -50,6 +55,8 @@ int main(int argc, char* argv[], char* env[]) {
                 return 2;
             }
             set_gui_socket_path(std::string(argv[++i]));
+        } else if (std::strcmp(arg, "--disable-dmx-out") == 0) {
+            set_dmx_out_disabled(true);
         } else if (std::strcmp(arg, "-h") == 0 || std::strcmp(arg, "--help") == 0) {
             print_usage(argv[0]);
             return 0;

@@ -20,3 +20,17 @@ std::shared_ptr<dmxfish::events::event_storage> get_event_storage_instance();
 // ``main()`` after argv parsing. Defaults to ``/tmp/fish.sock`` when unset.
 void set_gui_socket_path(const std::string& path);
 const std::string& get_gui_socket_path();
+
+// Disable all DMX universe output (``--disable-dmx-out``).
+//
+// When set, ``publish_universe_update()`` becomes a no-op and the ArtNet UDP
+// client is never constructed — so port 6454 stays free. Universe registration,
+// filter execution and the editor's ``REQUEST_DMX_DATA`` read path are
+// unaffected: universes still live in memory and their current values can still
+// be queried. Intended for parallel unit tests (each worker spawns a fish that
+// must not fight the real one on port 6454) and for the planned preview-only
+// background fish that generates visualizer data without disturbing live DMX.
+//
+// Must be called from ``main()`` before ``construct_managers()``.
+void set_dmx_out_disabled(bool disabled);
+bool is_dmx_out_disabled();

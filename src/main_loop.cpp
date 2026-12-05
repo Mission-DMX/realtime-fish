@@ -37,6 +37,7 @@ static std::shared_ptr<dmxfish::io::IOManager> manager = nullptr;
 static std::shared_ptr<dmxfish::events::event_storage> event_storage = nullptr;
 static std::shared_ptr<runtime_state_t> run_time_state = nullptr;
 static std::string gui_socket_path = "/tmp/fish.sock";
+static bool dmx_out_disabled = false;
 
 void set_gui_socket_path(const std::string& path) {
     gui_socket_path = path;
@@ -44,6 +45,14 @@ void set_gui_socket_path(const std::string& path) {
 
 const std::string& get_gui_socket_path() {
     return gui_socket_path;
+}
+
+void set_dmx_out_disabled(bool disabled) {
+    dmx_out_disabled = disabled;
+}
+
+bool is_dmx_out_disabled() {
+    return dmx_out_disabled;
 }
 
 void setup_sigint_handler() {

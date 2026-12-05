@@ -38,7 +38,13 @@ namespace dmxfish::io {
 				::spdlog::warn("Got incomming Art-Net packet of size {0} from {1}.", packet.size(), packet.get_address().str());
 			}
 		public:
-			artnet_handler(const std::string& binding_interface_description) : nodes{}, client{nullptr} {
+			artnet_handler(const std::string& binding_interface_description, bool bind_udp = true) : nodes{}, client{nullptr} {
+				if (!bind_udp) {
+					// ``--disable-dmx-out`` path: the handler acts as a universe registry
+					// only (so DMX reads keep working), but never binds UDP port 6454 or
+					// transmits packets.
+					return;
+				}
 				this->client = client_factory_construct_udp_client(rmrf::net::get_first_general_socketaddr(binding_interface_description, 6454, rmrf::net::socket_t::UDP),
 																   std::bind(&artnet_handler::udp_incomming_cb, this, std::placeholders::_1));
 				if(!client) {
@@ -47,6 +53,10 @@ namespace dmxfish::io {
 			}
 
 			void push_universe(::dmxfish::dmx::artnet_universe& u) {
+				if (!this->client) {
+					// DMX output disabled — nothing to send.
+					return;
+				}
 				auto record = this->nodes.find(u.getID()); // this is slow, perhaps find a better way
 				if(record == this->nodes.end()) {
 					throw std::invalid_argument("This universe was not registered with this artnet_handler.");
