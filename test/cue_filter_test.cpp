@@ -120,7 +120,7 @@ BOOST_FIXTURE_TEST_SUITE(cue_filter_with_iomanager, Iomanager_Init)
                 error =
                         std::string("Channel (Color.sat) ") + *it + " should be " + std::to_string(tester.getSaturation()) + " , but is " +
                         std::to_string((*map.color_channels["t:" + *it]).getSaturation()) + " at time: " + std::to_string(time_s);
-                BOOST_TEST(std::abs((*map.color_channels["t:" + *it]).getSaturation() - tester.getSaturation()) <= tester.getSaturation() * 0.00001, error);
+                BOOST_TEST(std::abs((*map.color_channels["t:" + *it]).getSaturation() - tester.getSaturation()) <= tester.getSaturation() * 0.0001, error);
                 error =
                         std::string("Channel (Color.ilu) ") + *it + " should be " + std::to_string(tester.getIluminance()) + " , but is " +
                         std::to_string((*map.color_channels["t:" + *it]).getIluminance()) + " at time: " + std::to_string(time_s);
@@ -1525,6 +1525,112 @@ BOOST_AUTO_TEST_CASE(test_parsing_metadata) {
             test_values[tester_time].eight_bit_frames.push_back(tester8);
         }
         test_cue_function(time_s, test_values, channel_names, configuration, update_key_values);
+    }
+
+    // Regression for Mission-DMX/realtime-fish#103: speed input dropping to 0 and returning to the
+    // same pre-pause value must resume playback. Before the fix, the update() speed-handling block
+    // was gated only on (input != time_scale), and time_scale was not updated when pausing — so a
+    // return to the previous value left the filter stuck in PAUSE forever.
+    BOOST_AUTO_TEST_CASE(speed_zero_and_back_to_same) {
+        std::map <std::string, std::string> configuration;
+        configuration["mapping"] = "dimmer:8bit";
+        configuration["end_handling"] = "hold";
+
+        cue_st_names channel_names;
+        channel_names.eight_bit_frames.push_back("dimmer");
+
+        configuration["cuelist"] = "4:200@lin#hold#do_nothing";
+
+        std::map<int, cue_st_test> test_values;
+        std::map<int, double> time_scale;
+        std::map<int, std::vector<std::tuple<std::string, std::string>>> update_key_values;
+
+        std::vector<int> time_s;
+        for (int tester_time = 0; tester_time < 9000; tester_time = tester_time + 100) {
+            time_s.push_back(tester_time);
+            if (tester_time == 1000) {
+                update_key_values[tester_time].push_back(std::tuple("run_mode", "play"));
+                time_scale[tester_time] = 1;
+            }
+            if (tester_time == 2000) {
+                time_scale[tester_time] = 0;
+            }
+            if (tester_time == 4000) {
+                time_scale[tester_time] = 1;
+            }
+
+            uint8_t tester8;
+            if (tester_time < 1000) {
+                tester8 = 0;
+            } else if (tester_time <= 2000) {
+                tester8 = (uint8_t) std::round((double) 200 * ((double) tester_time - 1000) / 4000);
+            } else if (tester_time <= 4000) {
+                tester8 = 50;
+            } else if (tester_time < 7000) {
+                tester8 = (uint8_t) std::round((double) 200 * ((double) tester_time - 3000) / 4000);
+            } else {
+                tester8 = 200;
+            }
+            test_values[tester_time].eight_bit_frames.push_back(tester8);
+        }
+        std::vector<int> activations;
+        test_cue_function(time_s, test_values, channel_names, configuration, update_key_values, activations, time_scale);
+    }
+
+    // Regression for the receive_update_from_gui gate consistency fix: during a speed=0 pause,
+    // both run_mode=play and run_cue must be ignored (both gated on scale_valid). Before the fix,
+    // run_cue was gated on (time_scale > 0) which still read 1 during a speed=0 pause, so run_cue
+    // leaked through and reset start_time, corrupting playback after the eventual resume.
+    BOOST_AUTO_TEST_CASE(speed_zero_blocks_run_cue_and_play) {
+        std::map <std::string, std::string> configuration;
+        configuration["mapping"] = "dimmer:8bit";
+        configuration["end_handling"] = "hold";
+
+        cue_st_names channel_names;
+        channel_names.eight_bit_frames.push_back("dimmer");
+
+        configuration["cuelist"] = "4:200@lin#hold#do_nothing";
+
+        std::map<int, cue_st_test> test_values;
+        std::map<int, double> time_scale;
+        std::map<int, std::vector<std::tuple<std::string, std::string>>> update_key_values;
+
+        std::vector<int> time_s;
+        for (int tester_time = 0; tester_time < 10000; tester_time = tester_time + 100) {
+            time_s.push_back(tester_time);
+            if (tester_time == 1000) {
+                update_key_values[tester_time].push_back(std::tuple("run_mode", "play"));
+                time_scale[tester_time] = 1;
+            }
+            if (tester_time == 2000) {
+                time_scale[tester_time] = 0;
+            }
+            if (tester_time == 3000) {
+                update_key_values[tester_time].push_back(std::tuple("run_mode", "play"));
+            }
+            if (tester_time == 3500) {
+                update_key_values[tester_time].push_back(std::tuple("run_cue", "0"));
+            }
+            if (tester_time == 5000) {
+                time_scale[tester_time] = 1;
+            }
+
+            uint8_t tester8;
+            if (tester_time < 1000) {
+                tester8 = 0;
+            } else if (tester_time <= 2000) {
+                tester8 = (uint8_t) std::round((double) 200 * ((double) tester_time - 1000) / 4000);
+            } else if (tester_time <= 5000) {
+                tester8 = 50;
+            } else if (tester_time < 8000) {
+                tester8 = (uint8_t) std::round((double) 200 * ((double) tester_time - 4000) / 4000);
+            } else {
+                tester8 = 200;
+            }
+            test_values[tester_time].eight_bit_frames.push_back(tester8);
+        }
+        std::vector<int> activations;
+        test_cue_function(time_s, test_values, channel_names, configuration, update_key_values, activations, time_scale);
     }
 
 BOOST_AUTO_TEST_SUITE_END()

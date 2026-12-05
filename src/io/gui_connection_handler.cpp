@@ -1,5 +1,6 @@
 #include "io/gui_connection_handler.hpp"
 #include "lib/logging.hpp"
+#include "main.hpp"
 
 #include "rmrf-net/sock_address_factory.hpp"
 namespace dmxfish::io {
@@ -19,10 +20,13 @@ GUI_Connection_Handler::~GUI_Connection_Handler() {
 }
 
 void GUI_Connection_Handler::activate_connection(){
-	// auto socket_address = rmrf::net::get_first_general_socketaddr("/var/run/fish.sock", "", rmrf::net::socket_t::UNIX);
-	auto socket_address = rmrf::net::get_first_general_socketaddr("/tmp/fish.sock", "", rmrf::net::socket_t::UNIX);
+	// Path is overridable via the ``--socket-path``/``-s`` CLI flag — the default
+	// ``/tmp/fish.sock`` is set in ``main_loop.cpp``. Parallel unit tests use
+	// per-run random paths to avoid colliding on a single global socket.
+	const auto& socket_path = get_gui_socket_path();
+	auto socket_address = rmrf::net::get_first_general_socketaddr(socket_path, "", rmrf::net::socket_t::UNIX);
 	this->external_control_server = std::make_shared<rmrf::net::unix_socket_server>(socket_address, std::bind(&dmxfish::io::GUI_Connection_Handler::client_cb, this, std::placeholders::_1, std::placeholders::_2));
-	::spdlog::debug("Opened control port.");
+	::spdlog::debug("Opened control port on {}.", socket_path);
 }
 
 void GUI_Connection_Handler::client_cb(rmrf::net::async_server_socket::self_ptr_type server, std::shared_ptr<rmrf::net::connection_client> client){

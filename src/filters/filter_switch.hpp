@@ -90,13 +90,13 @@ namespace dmxfish::filters {
 
         virtual void get_output_channels(channel_mapping& map, const std::string& name) override {
             if constexpr (std::is_same<T, uint8_t>::value) {
-                map.eight_bit_channels["out"] = &(this->output);
+                map.eight_bit_channels[name + ":out"] = &(this->output);
             } else if constexpr (std::is_same<T, uint16_t>::value) {
-                map.sixteen_bit_channels["out"] = &(this->output);
+                map.sixteen_bit_channels[name + ":out"] = &(this->output);
             } else if constexpr (std::is_same<T, double>::value) {
-                map.float_channels["out"] = &(this->output);
+                map.float_channels[name + ":out"] = &(this->output);
             } else {
-                map.color_channels["out"] = &(this->output);
+                map.color_channels[name + ":out"] = &(this->output);
             }
 	}
 
