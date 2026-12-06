@@ -25,6 +25,7 @@ static void print_usage(const char* progname) {
             "                             UDP client uninitialised (port 6454 stays free).\n"
             "                             Universe registration, filter execution and the\n"
             "                             editor's DMX read requests continue to work.\n"
+            "  -v, --verbose              Enable debug-level logging (default: info).\n"
             "  -h, --help                 Show this help text and exit.\n",
             progname);
 }
@@ -46,6 +47,8 @@ void segv_handler(int sig) {
 int main(int argc, char* argv[], char* env[]) {
 	MARK_UNUSED(env);
 
+    bool verbose = false;
+
     for (int i = 1; i < argc; ++i) {
         const char* arg = argv[i];
         if (std::strcmp(arg, "-s") == 0 || std::strcmp(arg, "--socket-path") == 0) {
@@ -57,6 +60,8 @@ int main(int argc, char* argv[], char* env[]) {
             set_gui_socket_path(std::string(argv[++i]));
         } else if (std::strcmp(arg, "--disable-dmx-out") == 0) {
             set_dmx_out_disabled(true);
+        } else if (std::strcmp(arg, "-v") == 0 || std::strcmp(arg, "--verbose") == 0) {
+            verbose = true;
         } else if (std::strcmp(arg, "-h") == 0 || std::strcmp(arg, "--help") == 0) {
             print_usage(argv[0]);
             return 0;
@@ -69,7 +74,7 @@ int main(int argc, char* argv[], char* env[]) {
 
     signal(SIGSEGV, segv_handler);
 
-	spdlog::set_level(spdlog::level::debug);
+	spdlog::set_level(verbose ? spdlog::level::debug : spdlog::level::info);
 
     dmxfish::audio::train_fft();
 
