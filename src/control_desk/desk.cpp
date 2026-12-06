@@ -770,6 +770,23 @@ namespace dmxfish::control_desk {
         update_message_required = true;
     }
 
+    std::vector<desk::bank_set_descriptor> desk::list_bank_sets() const {
+        std::vector<bank_set_descriptor> result;
+        result.reserve(this->bank_sets.size());
+        for (const auto &bs : this->bank_sets) {
+            bank_set_descriptor d;
+            d.id = bs.id;
+            d.columns.reserve(bs.columns_map.size());
+            for (const auto &entry : bs.columns_map) {
+                if (entry.second) {
+                    d.columns.emplace_back(entry.second->get_id(), entry.second->get_mode());
+                }
+            }
+            result.push_back(std::move(d));
+        }
+        return result;
+    }
+
     std::shared_ptr<bank_column> desk::find_column(const std::string &set_id, const std::string &column_id) {
         if (!bankset_to_index_map.contains(set_id)) {
             return nullptr;

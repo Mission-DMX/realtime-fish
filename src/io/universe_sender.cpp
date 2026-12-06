@@ -2,6 +2,7 @@
 
 #include <map>
 #include <optional>
+#include <sstream>
 #include <vector>
 
 #include "dmx/ftdi_universe.hpp"
@@ -172,6 +173,31 @@ std::forward_list<std::weak_ptr<dmxfish::dmx::universe>> get_universe_list() {
 		l.push_front(u_ptr);
 	}
 	return l;
+}
+
+std::string describe_universe_output(const dmxfish::dmx::universe& u) {
+	switch (u.getUniverseType()) {
+		case dmxfish::dmx::universe_type::ARTNET:
+			return get_artnet_handler().get_destination_description(u.getID());
+		case dmxfish::dmx::universe_type::FTDI: {
+			const auto it = dongle_map.find(u.getID());
+			if (it == dongle_map.end() || !it->second) {
+				return "FTDI (not registered)";
+			}
+			std::stringstream ss;
+			ss << "FTDI vendor=0x" << std::hex << it->second->get_vendor_id()
+			   << " product=0x" << it->second->get_product_id() << std::dec;
+			return ss.str();
+		}
+		case dmxfish::dmx::universe_type::PHYSICAL:
+			if (ioboard_handler_opt.has_value()) {
+				return "IOBoard";
+			}
+			return "IOBoard (inactive)";
+		case dmxfish::dmx::universe_type::sACN:
+			return "sACN (unsupported)";
+	}
+	return "unknown";
 }
 
 std::shared_ptr<dmxfish::dmx::universe> get_universe(const int id) {

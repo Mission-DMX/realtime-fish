@@ -32,6 +32,8 @@ COMPILER_RESTORE("-Wuseless-cast")
 
 #include "control_desk/desk.hpp"
 #include "control_desk/device_enumeration.hpp"
+#include "control_desk/bank_column.hpp"
+#include "io/iomanager.hpp"
 
 static std::shared_ptr<dmxfish::io::IOManager> manager = nullptr;
 static std::shared_ptr<dmxfish::events::event_storage> event_storage = nullptr;
@@ -53,6 +55,52 @@ void set_dmx_out_disabled(bool disabled) {
 
 bool is_dmx_out_disabled() {
     return dmx_out_disabled;
+}
+
+static void dispatch_stdin_command(const std::string& cmd) {
+    if (cmd == "stop") {
+        if (run_time_state && run_time_state->running) {
+            run_time_state->running = false;
+            ::spdlog::info("Stopping server from stdin command.");
+        }
+    } else if (cmd == "help") {
+        ::spdlog::info("Supported stdin commands:");
+        ::spdlog::info("  stop            Shut the server down gracefully.");
+        ::spdlog::info("  list-universes  Print all configured universes (ID + output destination).");
+        ::spdlog::info("  list-banksets   Print all configured bank sets and their columns (type + UUID).");
+        ::spdlog::info("  help            Show this list.");
+    } else if (cmd == "list-universes") {
+        const auto universes = dmxfish::io::get_universe_list();
+        bool any = false;
+        for (const auto& weak_u : universes) {
+            if (auto u = weak_u.lock()) {
+                any = true;
+                ::spdlog::info("Universe {}: {}", u->getID(), dmxfish::io::describe_universe_output(*u));
+            }
+        }
+        if (!any) {
+            ::spdlog::info("No universes configured.");
+        }
+    } else if (cmd == "list-banksets") {
+        auto iom = get_iomanager_instance();
+        if (!iom) {
+            ::spdlog::info("No bank sets configured.");
+            return;
+        }
+        const auto sets = iom->list_bank_sets();
+        if (sets.empty()) {
+            ::spdlog::info("No bank sets configured.");
+            return;
+        }
+        for (const auto& bs : sets) {
+            ::spdlog::info("Bank set '{}' ({} column(s)):", bs.id, bs.columns.size());
+            for (const auto& col : bs.columns) {
+                ::spdlog::info("  {} {}", dmxfish::control_desk::to_string(col.second), col.first);
+            }
+        }
+    } else {
+        ::spdlog::warn("Unknown command '{}'. Type 'help' for a list of supported commands.", cmd);
+    }
 }
 
 void setup_sigint_handler() {
@@ -136,11 +184,8 @@ int main_loop() {
     reset_start_time();
 	run_time_state = std::make_shared<runtime_state_t>();
 
-	stdin_watcher sin_w([](){
-		if(run_time_state->running) {
-			run_time_state->running = false;
-			::spdlog::info("Stopping server from keyboard now.");
-		}
+	stdin_watcher sin_w([](const std::string& line){
+		dispatch_stdin_command(line);
 	});
 
 	setup_sigint_handler();
@@ -153,7 +198,7 @@ int main_loop() {
 
 	auto control_desk = std::make_unique<dmxfish::control_desk::desk>(dmxfish::control_desk::enumerate_control_devices());
 
-	::spdlog::info("Fish started. Press ENTER to close the server.");
+	::spdlog::info("Fish started. Type 'stop' to shut down, or 'help' for a list of stdin commands. Press Ctrl+C to interrupt.");
 
 	perform_main_update(run_time_state, std::move(control_desk));
 

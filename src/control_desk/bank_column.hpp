@@ -21,6 +21,17 @@ namespace dmxfish::control_desk {
         DIRECT_INPUT_MODE = 1,
     };
 
+    inline const char* to_string(bank_mode m) {
+        switch (m) {
+            case bank_mode::HSI_COLOR_MODE: return "HSI_COLOR";
+            case bank_mode::HSI_WITH_AMBER_MODE: return "HSI_WITH_AMBER";
+            case bank_mode::HSI_WITH_UV_MODE: return "HSI_WITH_UV";
+            case bank_mode::HSI_WITH_AMBER_AND_UV_MODE: return "HSI_WITH_AMBER_AND_UV";
+            case bank_mode::DIRECT_INPUT_MODE: return "DIRECT_INPUT";
+        }
+        return "UNKNOWN";
+    }
+
     struct raw_column_configuration {
         uint16_t primary_position = 0;
         uint16_t secondary_position = 0;

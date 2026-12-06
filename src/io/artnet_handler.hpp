@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 
 #include "dmx/artnet_universe.hpp"
@@ -93,6 +94,17 @@ namespace dmxfish::io {
 				return record->second.ptr;
 			}
 
+
+			std::string get_destination_description(const int id) const {
+				const auto record = this->nodes.find(id);
+				if (record == this->nodes.end()) {
+					return "ArtNet (not registered)";
+				}
+				std::stringstream ss;
+				ss << "ArtNet " << record->second.node_address.str()
+				   << " universe " << record->second.device_universe_id;
+				return ss.str();
+			}
 
 			bool unlink_universe(const int id) {
 				if(!nodes.contains(id)) {

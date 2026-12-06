@@ -94,6 +94,10 @@ namespace dmxfish::control_desk {
             }
         };
     public:
+        struct bank_set_descriptor {
+            std::string id{};
+            std::vector<std::pair<std::string, bank_mode>> columns{};
+        };
         const static constexpr size_t size_t_max{std::numeric_limits<size_t>::max()};
     private:
         std::vector<std::shared_ptr<device_handle>> devices;
@@ -161,6 +165,7 @@ namespace dmxfish::control_desk {
         void update_button_leds_from_protobuf(const missiondmx::fish::ipcmessages::button_state_change& msg);
         void set_seven_seg_display_data(const std::string& data);
         std::shared_ptr<bank_column> find_column(const std::string& set_id, const std::string& column_id);
+        [[nodiscard]] std::vector<bank_set_descriptor> list_bank_sets() const;
 	void notify_showfile_changed();
 	void process_readymode_update_from_gui(const ::missiondmx::fish::ipcmessages::readymode_update& msg);
     private:

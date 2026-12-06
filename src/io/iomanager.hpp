@@ -73,6 +73,13 @@ namespace dmxfish::io {
 				return control_desk_handle->find_column(set_id, column_id);
 			}
 
+			inline std::vector<dmxfish::control_desk::desk::bank_set_descriptor> list_bank_sets() const {
+				if (!control_desk_handle) {
+					return {};
+				}
+				return control_desk_handle->list_bank_sets();
+			}
+
 			inline uint16_t get_global_illumination() {
 				if(control_desk_handle) {
 					return control_desk_handle->get_global_illumination();
