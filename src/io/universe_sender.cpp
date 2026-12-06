@@ -30,9 +30,6 @@ static std::map<int, std::shared_ptr<dmxfish::dmx::ftdi_universe>> dongle_map{};
 static std::vector<std::weak_ptr<dmxfish::dmx::universe>> active_universes;
 
 bool publish_universe_update(std::shared_ptr<dmxfish::dmx::universe> universe) {
-    if (universe->is_dummy()) [[unlikely]] {
-        return false;
-    }
     if (is_dmx_out_disabled()) [[unlikely]] {
         // Universe state stays in memory (so the editor's DMX-read path keeps
         // working); only the outbound transmission is skipped.
@@ -79,7 +76,7 @@ bool push_all_registered_universes() {
 
 std::shared_ptr<dmxfish::dmx::universe> get_temporary_universe(const std::string& output_description) {
 	// TODO build parser that always assignes a free universe
-	return get_artnet_handler().get_or_create_universe(-1, rmrf::net::get_first_general_socketaddr(output_description, 6454), 1, false);
+	return get_artnet_handler().get_or_create_universe(-1, rmrf::net::get_first_general_socketaddr(output_description, 6454), 1);
 }
 
 void check_update_required_from_registration(std::shared_ptr<dmxfish::dmx::universe> u_ptr_candidate) {
@@ -105,7 +102,7 @@ std::shared_ptr<dmxfish::dmx::universe> register_universe_from_message(const mis
 		// ArtNet
 		const auto& artnet_definition = u_dev.remote_location();
 		const auto address = rmrf::net::get_first_general_socketaddr(artnet_definition.ip_address(), artnet_definition.port());
-		u_ptr_candidate = get_artnet_handler().get_or_create_universe(u_dev.id(), address, artnet_definition.universe_on_device(), false);
+		u_ptr_candidate = get_artnet_handler().get_or_create_universe(u_dev.id(), address, artnet_definition.universe_on_device());
 		if(dongle_map.contains(u_dev.id())) {
 			dongle_map.erase(u_dev.id());
 		}
@@ -114,7 +111,7 @@ std::shared_ptr<dmxfish::dmx::universe> register_universe_from_message(const mis
 		if(dongle_map.contains(u_dev.id())) {
 			return dongle_map.at(u_dev.id());
 		}
-		const auto u = std::make_shared<dmxfish::dmx::ftdi_universe>(u_dev.id(), usb_definition.vendor_id(), usb_definition.product_id(), usb_definition.device_name(), usb_definition.serial(), false);
+		const auto u = std::make_shared<dmxfish::dmx::ftdi_universe>(u_dev.id(), usb_definition.vendor_id(), usb_definition.product_id(), usb_definition.device_name(), usb_definition.serial());
 		dongle_map[u_dev.id()] = u;
 		u_ptr_candidate = u;
 		::spdlog::debug("Created FTDI universe from protobuf.");
@@ -133,7 +130,7 @@ std::shared_ptr<dmxfish::dmx::universe> register_universe_from_xml(const Mission
 	if(universe.artnet_location().present()) {
 		const auto& artnet_definition = universe.artnet_location().get();
 		const auto address = rmrf::net::get_first_general_socketaddr(artnet_definition.ip_address(), artnet_definition.udp_port());
-		u_ptr_candidate = get_artnet_handler().get_or_create_universe(universe.id(), address, artnet_definition.device_universe_id(), universe.is_dummy());
+		u_ptr_candidate = get_artnet_handler().get_or_create_universe(universe.id(), address, artnet_definition.device_universe_id());
 		if(dongle_map.contains(universe.id())) {
 			dongle_map.erase(universe.id());
 		}
@@ -142,7 +139,7 @@ std::shared_ptr<dmxfish::dmx::universe> register_universe_from_xml(const Mission
 		if(dongle_map.contains(universe.id())) {
 			return dongle_map.at(universe.id());
 		}
-		const auto c = std::make_shared<dmxfish::dmx::ftdi_universe>(universe.id(), fdev.vendor_id(), fdev.product_id(), fdev.device_name(), fdev.serial_identifier().present() ? fdev.serial_identifier().get() : "", universe.is_dummy());
+		const auto c = std::make_shared<dmxfish::dmx::ftdi_universe>(universe.id(), fdev.vendor_id(), fdev.product_id(), fdev.device_name(), fdev.serial_identifier().present() ? fdev.serial_identifier().get() : "");
 		dongle_map[universe.id()] = c;
 		u_ptr_candidate = c;
 		::spdlog::debug("Created FTDI universe from xml.");

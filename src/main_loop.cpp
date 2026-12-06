@@ -145,6 +145,10 @@ int main_loop() {
 
 	setup_sigint_handler();
 
+    if (is_dmx_out_disabled()) {
+        ::spdlog::warn("--disable-dmx-out is set: all DMX universe output is suppressed. Fish will not drive ArtNet, FTDI or ioboard hardware.");
+    }
+
     construct_managers();
 
 	auto control_desk = std::make_unique<dmxfish::control_desk::desk>(dmxfish::control_desk::enumerate_control_devices());
