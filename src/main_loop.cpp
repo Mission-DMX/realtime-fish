@@ -112,12 +112,15 @@ void setup_sigint_handler() {
         if(run_time_state->running) {
             run_time_state->running = false;
             ::spdlog::info("Stopping server gently now (signal {}). Press CRTL-C again to force kill the server (Warning: this would interrupt the cleanup and should be used as a last resort).", signal);
-        } else {
+        } else if (signal == SIGINT) {
             ::spdlog::error("Force stopping the server now! No further resource cleanup is performed!");
             exit(signal);
         }
     };
     sigemptyset(&sigIntHandler.sa_mask);
+    sigaddset(&sigIntHandler.sa_mask, SIGINT);
+    sigaddset(&sigIntHandler.sa_mask, SIGTERM);
+    sigaddset(&sigIntHandler.sa_mask, SIGHUP);
     sigIntHandler.sa_flags = 0;
     sigaction(SIGINT, &sigIntHandler, NULL);
     sigaction(SIGTERM, &sigIntHandler, NULL);
