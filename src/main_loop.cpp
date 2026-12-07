@@ -40,6 +40,7 @@ static std::shared_ptr<dmxfish::events::event_storage> event_storage = nullptr;
 static std::shared_ptr<runtime_state_t> run_time_state = nullptr;
 static std::string gui_socket_path = "/tmp/fish.sock";
 static bool dmx_out_disabled = false;
+static bool xtouch_interfacing_disabled = false;
 
 void set_gui_socket_path(const std::string& path) {
     gui_socket_path = path;
@@ -55,6 +56,14 @@ void set_dmx_out_disabled(bool disabled) {
 
 bool is_dmx_out_disabled() {
     return dmx_out_disabled;
+}
+
+void set_xtouch_interfacing_disabled(bool disabled) {
+    xtouch_interfacing_disabled = disabled;
+}
+
+bool is_xtouch_interfacing_disabled() {
+    return xtouch_interfacing_disabled;
 }
 
 static void dispatch_stdin_command(const std::string& cmd) {
@@ -201,7 +210,12 @@ int main_loop() {
 
     construct_managers();
 
-	auto control_desk = std::make_unique<dmxfish::control_desk::desk>(dmxfish::control_desk::enumerate_control_devices());
+	std::unique_ptr<dmxfish::control_desk::desk> control_desk;
+	if (is_xtouch_interfacing_disabled()) {
+		::spdlog::warn("--disable-xtouch-interfacing is set: no X-Touch hardware will be enumerated, no MIDI ports opened, and no bank-set / GPIO event source registered.");
+	} else {
+		control_desk = std::make_unique<dmxfish::control_desk::desk>(dmxfish::control_desk::enumerate_control_devices());
+	}
 
 	::spdlog::info("Fish started. Type 'stop' to shut down, or 'help' for a list of stdin commands. Press Ctrl+C to interrupt.");
 

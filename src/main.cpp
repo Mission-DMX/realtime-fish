@@ -15,6 +15,7 @@ int main_loop();
 // change static-initialisation order and breaks startup.
 void set_gui_socket_path(const std::string& path);
 void set_dmx_out_disabled(bool disabled);
+void set_xtouch_interfacing_disabled(bool disabled);
 
 static void print_usage(const char* progname) {
     fprintf(stderr,
@@ -25,6 +26,12 @@ static void print_usage(const char* progname) {
             "                             UDP client uninitialised (port 6454 stays free).\n"
             "                             Universe registration, filter execution and the\n"
             "                             editor's DMX read requests continue to work.\n"
+            "      --disable-xtouch-interfacing\n"
+            "                             Skip X-Touch hardware enumeration and connection.\n"
+            "                             No MIDI ports are opened, no LCD banner is written\n"
+            "                             and no bank-set / Xtouch GPIO event source is\n"
+            "                             registered. Intended for background preview-only\n"
+            "                             fish processes running alongside a live fish.\n"
             "  -v, --verbose              Enable debug-level logging (default: info).\n"
             "  -h, --help                 Show this help text and exit.\n",
             progname);
@@ -60,6 +67,8 @@ int main(int argc, char* argv[], char* env[]) {
             set_gui_socket_path(std::string(argv[++i]));
         } else if (std::strcmp(arg, "--disable-dmx-out") == 0) {
             set_dmx_out_disabled(true);
+        } else if (std::strcmp(arg, "--disable-xtouch-interfacing") == 0) {
+            set_xtouch_interfacing_disabled(true);
         } else if (std::strcmp(arg, "-v") == 0 || std::strcmp(arg, "--verbose") == 0) {
             verbose = true;
         } else if (std::strcmp(arg, "-h") == 0 || std::strcmp(arg, "--help") == 0) {
