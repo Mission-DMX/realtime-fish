@@ -106,7 +106,7 @@ static void dispatch_stdin_command(const std::string& cmd) {
 void setup_sigint_handler() {
     struct sigaction sigIntHandler;
     sigIntHandler.sa_handler = [](int signal){
-        if (signal != SIGINT && signal != SIGTERM) {
+        if (signal != SIGINT && signal != SIGTERM && signal != SIGHUP) {
             return;
         }
         if(run_time_state->running) {
@@ -121,6 +121,7 @@ void setup_sigint_handler() {
     sigIntHandler.sa_flags = 0;
     sigaction(SIGINT, &sigIntHandler, NULL);
     sigaction(SIGTERM, &sigIntHandler, NULL);
+    sigaction(SIGHUP, &sigIntHandler, NULL);
 }
 
 
