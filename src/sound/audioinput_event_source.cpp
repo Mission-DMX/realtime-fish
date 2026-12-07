@@ -5,6 +5,8 @@
 
 #include "audioinput_event_source.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 
 #include <sched.h>
@@ -74,28 +76,35 @@ namespace dmxfish::audio {
             ::spdlog::warn("The 'use_alsa_directly' option is no longer supported. "
                            "Falling back to the PulseAudio capture path.");
         }
-        if (conf["dev"] == this->sound_dev_file
+        // Capture-affecting settings: if any of these change we must tear the
+        // recorder thread down and restart it. Everything else (GUI debug
+        // flag, filter cutoffs, trigger magnitude) is applied in-place and
+        // must not trigger a restart.
+        const bool capture_settings_unchanged =
+            conf["dev"] == this->sound_dev_file
             && this->channel_count == new_channel_count
             && this->sampler_rate == new_sampler_rate
-            && this->record_block_duration_ms == new_duration) {
-            return true;
+            && this->record_block_duration_ms == new_duration;
+        if (!capture_settings_unchanged) {
+            this->running = false;
+            if (this->thread.has_value()) {
+                this->thread->join();
+            }
+            this->sound_dev_file = conf.contains("dev") ? conf["dev"] : "default";
+            this->channel_count = new_channel_count;
+            this->sampler_rate = new_sampler_rate;
+            this->record_block_duration_ms = new_duration;
+            if (this->sound_dev_file == "") {
+                ::spdlog::info("Stopping audio analysis.");
+                this->thread = std::nullopt;
+            } else {
+                this->running = true;
+                ::spdlog::debug("Spawning audio extractor using Pulse API.");
+                this->thread = std::thread(&audioinput_event_source::update_task_pulse, this);
+            }
         }
-        this->running = false;
-        if (this->thread.has_value()) {
-            this->thread->join();
-        }
-        this->sound_dev_file = conf.contains("dev") ? conf["dev"] : "default";
-        this->channel_count = new_channel_count;
-        this->sampler_rate = new_sampler_rate;
-        this->record_block_duration_ms = new_duration;
-        if (this->sound_dev_file == "") {
-            ::spdlog::info("Stopping audio analysis.");
-            this->thread = std::nullopt;
-            return true;
-        }
-        this->running = true;
-        ::spdlog::debug("Spawning audio extractor using Pulse API.");
-        this->thread = std::thread(&audioinput_event_source::update_task_pulse, this);
+        // Always delegate to the base so that fields it owns — notably the
+        // GUI debug flag — pick up updates even on the no-restart fast path.
         return dmxfish::events::event_source::update_conf_from_message(msg);
     }
 
@@ -186,6 +195,16 @@ namespace dmxfish::audio {
             auto event_storage = get_event_storage_instance();
             try_increase_thread_priority();
 
+            // ~1 s of RMS history, computed from the configured frame duration.
+            // A full second of memory keeps the detector steady through the
+            // natural quiet beats of a waltz (oom-pah-pah has very soft 2/3
+            // beats) while still reacting within a second to actual silence.
+            const size_t rms_window_len =
+                std::max<size_t>(1, 1000 / std::max<unsigned short>(1, this->record_block_duration_ms));
+            this->rms_window.assign(rms_window_len, 0.0);
+            this->rms_window_idx = 0;
+            this->in_silence = true;
+
             while (this->running) {
                 r.record(in_buf.data(), in_buf.size());
                 for (int i = 0; i < latency; i++) {
@@ -198,6 +217,10 @@ namespace dmxfish::audio {
                 //::spdlog::debug("Min/Mav/Avg: {}/{}/{}", min(out_buf), max(out_buf), avg(out_buf));
                 b.processAudioFrame(out_buf.data());
                 const auto has_beat = b.beatDueInCurrentFrame();
+
+                // function 0: free-running metronome from BTrack's tempo prediction.
+                // Not silence-gated — downstream consumers rely on this ticking at the
+                // locked tempo even across quiet passages.
                 if (has_beat) {
                     //::spdlog::debug("Sending Event: {}:0", this->get_sender_id());
                     dmxfish::events::event e(dmxfish::events::event_type::SINGLE_TRIGGER,
@@ -205,13 +228,40 @@ namespace dmxfish::audio {
                     event_storage->insert_event(e);
                 }
 
-                const auto out_buf_avg = avg(out_buf);
-                if (has_beat && out_buf_avg > this->trigger_magnitude) {
+                // Silence detector: compute per-frame RMS, keep a rolling
+                // ring buffer, and track the maximum over the window.
+                // Max-based (not mean-based) because waltzes have a loud
+                // downbeat flanked by two soft beats — the mean can easily
+                // dip below the gate mid-bar, but the loud downbeat is
+                // always visible within the last second of history.
+                double sum_sq = 0.0;
+                for (const auto v : out_buf) sum_sq += v * v;
+                const double frame_rms = std::sqrt(sum_sq / out_buf.size());
+                this->rms_window[this->rms_window_idx] = frame_rms;
+                this->rms_window_idx = (this->rms_window_idx + 1) % this->rms_window.size();
+                double window_max = 0.0;
+                for (const auto v : this->rms_window) {
+                    if (v > window_max) window_max = v;
+                }
+                // Hysteresis: exit silence when the loudest frame in the
+                // window clears the configured trigger magnitude; re-enter
+                // only once the peak drops to a quarter of that level, so
+                // transient silence between orchestral phrases does not
+                // chatter the gate.
+                if (this->in_silence && window_max > this->trigger_magnitude) {
+                    this->in_silence = false;
+                } else if (!this->in_silence && window_max < 0.25 * this->trigger_magnitude) {
+                    this->in_silence = true;
+                }
+
+                // function 1: "real audible beat" — gated by the silence detector
+                // so phantom beats between tracks or during setup don't leak out.
+                if (has_beat && !this->in_silence) {
                     dmxfish::events::event e(dmxfish::events::event_type::SINGLE_TRIGGER,
                                              dmxfish::events::event_sender_t { this->get_sender_id(), 1 });
                     event_storage->insert_event(e);
                 }
-                this->send_amplitude_update_to_gui(out_buf_avg);
+                this->send_amplitude_update_to_gui(static_cast<long>(window_max));
             }
         } catch (std::runtime_error &e) {
             ::spdlog::error("Failed to use pulse stream: {}", e.what());

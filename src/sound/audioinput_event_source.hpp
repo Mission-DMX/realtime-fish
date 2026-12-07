@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "events/event_source.hpp"
 
@@ -27,6 +28,10 @@ namespace dmxfish::audio {
 
         std::string sound_dev_file = "";
         std::optional<std::thread> thread = std::nullopt;
+
+        std::vector<double> rms_window;
+        size_t rms_window_idx = 0;
+        bool in_silence = true;
     public:
         audioinput_event_source();
         ~audioinput_event_source();
