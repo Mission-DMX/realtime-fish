@@ -106,20 +106,21 @@ static void dispatch_stdin_command(const std::string& cmd) {
 void setup_sigint_handler() {
     struct sigaction sigIntHandler;
     sigIntHandler.sa_handler = [](int signal){
-        if (signal != SIGINT) {
+        if (signal != SIGINT && signal != SIGTERM) {
             return;
         }
         if(run_time_state->running) {
             run_time_state->running = false;
-            ::spdlog::info("Stopping server gently now. Press CRTL-C again to force kill the server (Warning: this would interrupt the cleanup and should be used as a last resort).");
+            ::spdlog::info("Stopping server gently now (signal {}). Press CRTL-C again to force kill the server (Warning: this would interrupt the cleanup and should be used as a last resort).", signal);
         } else {
             ::spdlog::error("Force stopping the server now! No further resource cleanup is performed!");
-            exit(SIGINT);
+            exit(signal);
         }
     };
     sigemptyset(&sigIntHandler.sa_mask);
     sigIntHandler.sa_flags = 0;
     sigaction(SIGINT, &sigIntHandler, NULL);
+    sigaction(SIGTERM, &sigIntHandler, NULL);
 }
 
 
