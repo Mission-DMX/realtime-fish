@@ -210,12 +210,13 @@ int main_loop() {
 
     construct_managers();
 
-	std::unique_ptr<dmxfish::control_desk::desk> control_desk;
+	std::list<std::pair<std::string, dmxfish::control_desk::midi_device_id>> input_devices;
 	if (is_xtouch_interfacing_disabled()) {
-		::spdlog::warn("--disable-xtouch-interfacing is set: no X-Touch hardware will be enumerated, no MIDI ports opened, and no bank-set / GPIO event source registered.");
+		::spdlog::warn("--disable-xtouch-interfacing is set: X-Touch hardware will not be enumerated and no MIDI ports will be opened. Bank sets, fader columns and editor-sourced fader updates are still tracked in-memory so show files using fader input filters load normally.");
 	} else {
-		control_desk = std::make_unique<dmxfish::control_desk::desk>(dmxfish::control_desk::enumerate_control_devices());
+		input_devices = dmxfish::control_desk::enumerate_control_devices();
 	}
+	auto control_desk = std::make_unique<dmxfish::control_desk::desk>(std::move(input_devices));
 
 	::spdlog::info("Fish started. Type 'stop' to shut down, or 'help' for a list of stdin commands. Press Ctrl+C to interrupt.");
 

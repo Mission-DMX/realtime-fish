@@ -461,9 +461,11 @@ namespace dmxfish::control_desk {
     void desk::update() {
         // TODO Call column update
         const auto active_bs_valid = this->current_active_bank_set < bank_sets.size();
-        const auto &active_bank_set = this->bank_sets[this->current_active_bank_set];
-        if (active_bs_valid && active_bank_set.active_bank < active_bank_set.fader_banks.size())
-            active_bank_set.fader_banks[active_bank_set.active_bank]->update();
+        if (active_bs_valid) {
+            const auto &active_bank_set = this->bank_sets[this->current_active_bank_set];
+            if (active_bank_set.active_bank < active_bank_set.fader_banks.size())
+                active_bank_set.fader_banks[active_bank_set.active_bank]->update();
+        }
         for (size_t i = 0; i < this->devices.size(); i++) {
             auto &d = this->devices[i];
             auto c = d->get_next_command_from_desk();
