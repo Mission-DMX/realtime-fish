@@ -2,6 +2,7 @@
 
 #include <forward_list>
 #include <memory>
+#include <string>
 
 #include "dmx/universe.hpp"
 
@@ -64,4 +65,9 @@ namespace dmxfish::io {
 	 * Get a list of all registered universes.
 	 */
 	std::forward_list<std::weak_ptr<dmxfish::dmx::universe>> get_universe_list();
+
+	/**
+	 * Build a human-readable description of where this universe sends its data to.
+	 */
+	std::string describe_universe_output(const dmxfish::dmx::universe& u);
 }

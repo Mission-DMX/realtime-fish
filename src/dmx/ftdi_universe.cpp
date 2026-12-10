@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "lib/logging.hpp"
+#include "main.hpp"
 
 #define START_MSG 0x7E
 #define MSG_TYPE_SEND_DMX 0x06
@@ -27,7 +28,7 @@ unsigned int bcd_lulz(unsigned char const* nybbles, size_t length)
 
     // TODO implement function to query available devices using libusb_get_device_list(ftdi.usb_ctx, ...)
 
-    ftdi_universe::ftdi_universe(const int _id, const int _vendor_id, const int _product_id, const std::string& name, const std::string& serial, const bool dummy) : universe(_id, universe_type::FTDI, dummy), device_handle{}, data{}, product_id(_product_id), vendor_id(_vendor_id) {
+    ftdi_universe::ftdi_universe(const int _id, const int _vendor_id, const int _product_id, const std::string& name, const std::string& serial) : universe(_id, universe_type::FTDI), device_handle{}, data{}, product_id(_product_id), vendor_id(_vendor_id) {
 	for(auto& x : data) {
 		x = 0;
 	}
@@ -37,6 +38,13 @@ unsigned int bcd_lulz(unsigned char const* nybbles, size_t length)
         data[3] = 2; // (uint8_t) (((512) >> 8) & 0xff); // MSB of 16bit 512
         data[4] = 0x00; // Start of DMX payload
         data[512+1+4] = END_MSG;
+
+        if (is_dmx_out_disabled()) {
+            // --disable-dmx-out: leave device_handle null so no USB device is
+            // opened. publish_universe_update() short-circuits before send_data()
+            // is ever invoked, so the null handle is never dereferenced.
+            return;
+        }
 
         // TODO do manual libusb device fetch and setup with libev
 

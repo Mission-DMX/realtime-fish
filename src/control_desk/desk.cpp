@@ -67,7 +67,7 @@ namespace dmxfish::control_desk {
                 std::array<char, 14> initial_lcd_text = {'M', 'i', 's', 's', 'i', 'o', 'n', 'V', 'e', 'r', 's', 'i',
                                                          'o', 'n'};
                 xtouch_set_lcd_display(*d, 0, lcd_color::white_up_inverted, initial_lcd_text);
-                initial_lcd_text = {' ', 'D', 'M', 'X', ' ', ' ', ' ', ' ', '1', '.', '0', '.', '1', ' '};
+                initial_lcd_text = {' ', 'D', 'M', 'X', ' ', ' ', ' ', ' ', '1', '.', '9', '.', '2', ' '};
                 xtouch_set_lcd_display(*d, 1, lcd_color::white_up_inverted, initial_lcd_text);
                 d->schedule_transmission();
             } else if (d->get_device_id() == midi_device_id::X_TOUCH_EXTENSION) {
@@ -461,9 +461,11 @@ namespace dmxfish::control_desk {
     void desk::update() {
         // TODO Call column update
         const auto active_bs_valid = this->current_active_bank_set < bank_sets.size();
-        const auto &active_bank_set = this->bank_sets[this->current_active_bank_set];
-        if (active_bs_valid && active_bank_set.active_bank < active_bank_set.fader_banks.size())
-            active_bank_set.fader_banks[active_bank_set.active_bank]->update();
+        if (active_bs_valid) {
+            const auto &active_bank_set = this->bank_sets[this->current_active_bank_set];
+            if (active_bank_set.active_bank < active_bank_set.fader_banks.size())
+                active_bank_set.fader_banks[active_bank_set.active_bank]->update();
+        }
         for (size_t i = 0; i < this->devices.size(); i++) {
             auto &d = this->devices[i];
             auto c = d->get_next_command_from_desk();
@@ -768,6 +770,23 @@ namespace dmxfish::control_desk {
             }
         }
         update_message_required = true;
+    }
+
+    std::vector<desk::bank_set_descriptor> desk::list_bank_sets() const {
+        std::vector<bank_set_descriptor> result;
+        result.reserve(this->bank_sets.size());
+        for (const auto &bs : this->bank_sets) {
+            bank_set_descriptor d;
+            d.id = bs.id;
+            d.columns.reserve(bs.columns_map.size());
+            for (const auto &entry : bs.columns_map) {
+                if (entry.second) {
+                    d.columns.emplace_back(entry.second->get_id(), entry.second->get_mode());
+                }
+            }
+            result.push_back(std::move(d));
+        }
+        return result;
     }
 
     std::shared_ptr<bank_column> desk::find_column(const std::string &set_id, const std::string &column_id) {

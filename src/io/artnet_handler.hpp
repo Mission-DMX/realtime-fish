@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 
 #include "dmx/artnet_universe.hpp"
@@ -38,7 +39,13 @@ namespace dmxfish::io {
 				::spdlog::warn("Got incomming Art-Net packet of size {0} from {1}.", packet.size(), packet.get_address().str());
 			}
 		public:
-			artnet_handler(const std::string& binding_interface_description) : nodes{}, client{nullptr} {
+			artnet_handler(const std::string& binding_interface_description, bool bind_udp = true) : nodes{}, client{nullptr} {
+				if (!bind_udp) {
+					// ``--disable-dmx-out`` path: the handler acts as a universe registry
+					// only (so DMX reads keep working), but never binds UDP port 6454 or
+					// transmits packets.
+					return;
+				}
 				this->client = client_factory_construct_udp_client(rmrf::net::get_first_general_socketaddr(binding_interface_description, 6454, rmrf::net::socket_t::UDP),
 																   std::bind(&artnet_handler::udp_incomming_cb, this, std::placeholders::_1));
 				if(!client) {
@@ -47,18 +54,26 @@ namespace dmxfish::io {
 			}
 
 			void push_universe(::dmxfish::dmx::artnet_universe& u) {
+				if (!this->client) {
+					// DMX output disabled — nothing to send.
+					return;
+				}
 				auto record = this->nodes.find(u.getID()); // this is slow, perhaps find a better way
 				if(record == this->nodes.end()) {
 					throw std::invalid_argument("This universe was not registered with this artnet_handler.");
+				}
+				if (client->get_write_queue_backlog_size() > 4 * this->nodes.size()) {
+					::spdlog::error("Discarding ArtNet packet for universe {} as network write cannot keep up!", u.getID());
+					return;
 				}
 				u.update_sequence_number(++record->second.sequence_number == 0 ? ++record->second.sequence_number : record->second.sequence_number);
 				this->client->send_packet(record->second.node_address, u.prep_and_get_packet());
 			}
 
-			std::shared_ptr<::dmxfish::dmx::artnet_universe> get_or_create_universe(const int id, const rmrf::net::socketaddr& addr, const uint16_t device_universe_id, const bool dummy) {
+			std::shared_ptr<::dmxfish::dmx::artnet_universe> get_or_create_universe(const int id, const rmrf::net::socketaddr& addr, const uint16_t device_universe_id) {
 				auto record = this->nodes.find(id);
 				if (record == this->nodes.end()) {
-					auto u = std::make_shared<::dmxfish::dmx::artnet_universe>(id, device_universe_id, dummy);
+					auto u = std::make_shared<::dmxfish::dmx::artnet_universe>(id, device_universe_id);
 					node_registry r{id, device_universe_id, addr, u};
 					this->nodes.insert({id, r});
 					return u;
@@ -68,7 +83,6 @@ namespace dmxfish::io {
 					record->second = node_registry(id, device_universe_id, addr, record->second.ptr);
 					record->second.sequence_number = seq;
 				}
-                record->second.ptr->set_dummy_mode(dummy);
 				return record->second.ptr;
 			}
 
@@ -80,6 +94,17 @@ namespace dmxfish::io {
 				return record->second.ptr;
 			}
 
+
+			std::string get_destination_description(const int id) const {
+				const auto record = this->nodes.find(id);
+				if (record == this->nodes.end()) {
+					return "ArtNet (not registered)";
+				}
+				std::stringstream ss;
+				ss << "ArtNet " << record->second.node_address.str()
+				   << " universe " << record->second.device_universe_id;
+				return ss.str();
+			}
 
 			bool unlink_universe(const int id) {
 				if(!nodes.contains(id)) {

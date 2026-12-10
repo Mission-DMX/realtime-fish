@@ -32,28 +32,108 @@ COMPILER_RESTORE("-Wuseless-cast")
 
 #include "control_desk/desk.hpp"
 #include "control_desk/device_enumeration.hpp"
+#include "control_desk/bank_column.hpp"
+#include "io/iomanager.hpp"
 
 static std::shared_ptr<dmxfish::io::IOManager> manager = nullptr;
 static std::shared_ptr<dmxfish::events::event_storage> event_storage = nullptr;
 static std::shared_ptr<runtime_state_t> run_time_state = nullptr;
+static std::string gui_socket_path = "/tmp/fish.sock";
+static bool dmx_out_disabled = false;
+static bool xtouch_interfacing_disabled = false;
+
+void set_gui_socket_path(const std::string& path) {
+    gui_socket_path = path;
+}
+
+const std::string& get_gui_socket_path() {
+    return gui_socket_path;
+}
+
+void set_dmx_out_disabled(bool disabled) {
+    dmx_out_disabled = disabled;
+}
+
+bool is_dmx_out_disabled() {
+    return dmx_out_disabled;
+}
+
+void set_xtouch_interfacing_disabled(bool disabled) {
+    xtouch_interfacing_disabled = disabled;
+}
+
+bool is_xtouch_interfacing_disabled() {
+    return xtouch_interfacing_disabled;
+}
+
+static void dispatch_stdin_command(const std::string& cmd) {
+    if (cmd == "stop") {
+        if (run_time_state && run_time_state->running) {
+            run_time_state->running = false;
+            ::spdlog::info("Stopping server from stdin command.");
+        }
+    } else if (cmd == "help") {
+        ::spdlog::info("Supported stdin commands:");
+        ::spdlog::info("  stop            Shut the server down gracefully.");
+        ::spdlog::info("  list-universes  Print all configured universes (ID + output destination).");
+        ::spdlog::info("  list-banksets   Print all configured bank sets and their columns (type + UUID).");
+        ::spdlog::info("  help            Show this list.");
+    } else if (cmd == "list-universes") {
+        const auto universes = dmxfish::io::get_universe_list();
+        bool any = false;
+        for (const auto& weak_u : universes) {
+            if (auto u = weak_u.lock()) {
+                any = true;
+                ::spdlog::info("Universe {}: {}", u->getID(), dmxfish::io::describe_universe_output(*u));
+            }
+        }
+        if (!any) {
+            ::spdlog::info("No universes configured.");
+        }
+    } else if (cmd == "list-banksets") {
+        auto iom = get_iomanager_instance();
+        if (!iom) {
+            ::spdlog::info("No bank sets configured.");
+            return;
+        }
+        const auto sets = iom->list_bank_sets();
+        if (sets.empty()) {
+            ::spdlog::info("No bank sets configured.");
+            return;
+        }
+        for (const auto& bs : sets) {
+            ::spdlog::info("Bank set '{}' ({} column(s)):", bs.id, bs.columns.size());
+            for (const auto& col : bs.columns) {
+                ::spdlog::info("  {} {}", dmxfish::control_desk::to_string(col.second), col.first);
+            }
+        }
+    } else {
+        ::spdlog::warn("Unknown command '{}'. Type 'help' for a list of supported commands.", cmd);
+    }
+}
 
 void setup_sigint_handler() {
     struct sigaction sigIntHandler;
     sigIntHandler.sa_handler = [](int signal){
-        if (signal != SIGINT) {
+        if (signal != SIGINT && signal != SIGTERM && signal != SIGHUP) {
             return;
         }
         if(run_time_state->running) {
             run_time_state->running = false;
-            ::spdlog::info("Stopping server gently now. Press CRTL-C again to force kill the server (Warning: this would interrupt the cleanup and should be used as a last resort).");
-        } else {
+            ::spdlog::info("Stopping server gently now (signal {}). Press CRTL-C again to force kill the server (Warning: this would interrupt the cleanup and should be used as a last resort).", signal);
+        } else if (signal == SIGINT) {
             ::spdlog::error("Force stopping the server now! No further resource cleanup is performed!");
-            exit(SIGINT);
+            exit(signal);
         }
     };
     sigemptyset(&sigIntHandler.sa_mask);
+    sigaddset(&sigIntHandler.sa_mask, SIGINT);
+    sigaddset(&sigIntHandler.sa_mask, SIGTERM);
+    sigaddset(&sigIntHandler.sa_mask, SIGHUP);
     sigIntHandler.sa_flags = 0;
     sigaction(SIGINT, &sigIntHandler, NULL);
+    sigaction(SIGTERM, &sigIntHandler, NULL);
+    sigaction(SIGHUP, &sigIntHandler, NULL);
 }
 
 
@@ -118,20 +198,27 @@ int main_loop() {
     reset_start_time();
 	run_time_state = std::make_shared<runtime_state_t>();
 
-	stdin_watcher sin_w([](){
-		if(run_time_state->running) {
-			run_time_state->running = false;
-			::spdlog::info("Stopping server from keyboard now.");
-		}
+	stdin_watcher sin_w([](const std::string& line){
+		dispatch_stdin_command(line);
 	});
 
 	setup_sigint_handler();
 
+    if (is_dmx_out_disabled()) {
+        ::spdlog::warn("--disable-dmx-out is set: all DMX universe output is suppressed. Fish will not drive ArtNet, FTDI or ioboard hardware.");
+    }
+
     construct_managers();
 
-	auto control_desk = std::make_unique<dmxfish::control_desk::desk>(dmxfish::control_desk::enumerate_control_devices());
+	std::list<std::pair<std::string, dmxfish::control_desk::midi_device_id>> input_devices;
+	if (is_xtouch_interfacing_disabled()) {
+		::spdlog::warn("--disable-xtouch-interfacing is set: X-Touch hardware will not be enumerated and no MIDI ports will be opened. Bank sets, fader columns and editor-sourced fader updates are still tracked in-memory so show files using fader input filters load normally.");
+	} else {
+		input_devices = dmxfish::control_desk::enumerate_control_devices();
+	}
+	auto control_desk = std::make_unique<dmxfish::control_desk::desk>(std::move(input_devices));
 
-	::spdlog::info("Fish started. Press ENTER to close the server.");
+	::spdlog::info("Fish started. Type 'stop' to shut down, or 'help' for a list of stdin commands. Press Ctrl+C to interrupt.");
 
 	perform_main_update(run_time_state, std::move(control_desk));
 
@@ -154,8 +241,8 @@ void construct_managers() {
 
 // only for testing purposes (and used in main_loop(), but only there!)
 void destruct_managers() {
-    event_storage = nullptr;
     manager = nullptr;
+    event_storage = nullptr;
 }
 
 std::shared_ptr<dmxfish::events::event_storage> get_event_storage_instance() {
