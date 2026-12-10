@@ -48,7 +48,7 @@ namespace dmxfish::filters {
         }
 
         virtual void update() override {
-            this->output = (*input);
+            this->output = F(*input);
         }
 
         virtual void scene_activated() override {}

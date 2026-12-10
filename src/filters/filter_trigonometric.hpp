@@ -14,32 +14,32 @@
 namespace dmxfish::filters {
 
     COMPILER_SUPRESS("-Weffc++")
-    double sin_deg(double v, double f, double m, double p, double o){
+    inline double sin_deg(double v, double f, double m, double p, double o){
         return f*std::sin(std::remainder((v+p)*m, 360.0)*M_PI/180) + o;
     }
-    double cos_deg(double v, double f, double m, double p, double o){
+    inline double cos_deg(double v, double f, double m, double p, double o){
         return f*std::cos(std::remainder((v+p)*m, 360.0)*M_PI/180) + o;
     }
-    double tan_deg(double v, double f, double m, double p, double o){
+    inline double tan_deg(double v, double f, double m, double p, double o){
         return f*std::tan(std::remainder((v+p)*m, 360.0)*M_PI/180) + o;
     }
-    double triangle(double v, double f, double m, double p, double o){
+    inline double triangle(double v, double f, double m, double p, double o){
         return f*(1.0-2.0*std::abs(std::remainder((v+p-90.0)*m, 360.0)/180.0)) + o;
     }
-    double sawtooth(double v, double f, double m, double p, double o){
+    inline double sawtooth(double v, double f, double m, double p, double o){
         return f*std::remainder((v+p)*m, 360.0)/180.0 + o;
     }
-    double square(double v, double f, double m, double p, double o, double l){
+    inline double square(double v, double f, double m, double p, double o, double l){
         return f*(2.0*(std::remainder((v+p)*m, 360.0) > (l-180.0))-1) + o;
     }
 
-    double asin_deg(double v){
+    inline double asin_deg(double v){
         return std::asin(v)*180/M_PI;
     }
-    double acos_deg(double v){
+    inline double acos_deg(double v){
         return std::acos(v)*180/M_PI;
     }
-    double atan_deg(double v){
+    inline double atan_deg(double v){
         return std::atan(v)*180/M_PI;
     }
 
